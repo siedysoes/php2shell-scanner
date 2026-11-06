@@ -1,0 +1,4 @@
+# Target demo (server mock lokal untuk pengujian scanner)
+http://127.0.0.1:8099/index.php
+http://127.0.0.1:8099/patched.php
+http://127.0.0.1:8099/hidden.php

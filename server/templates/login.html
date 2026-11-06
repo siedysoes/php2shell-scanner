@@ -1,0 +1,48 @@
+{% from "_icons.html" import icon %}
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Masuk — {{ app_name }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
+</head>
+<body class="auth-body">
+  <div class="auth-glow"></div>
+  <div class="auth-card">
+    <div class="auth-brand">
+      <span class="brand-mark big">{{ icon('shield', 26) }}</span>
+      <h1>{{ app_name }}</h1>
+      <p>Scanner kerentanan PHP2Shell — CVE-2026-109618 / CVE-2026-109619</p>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+      <div class="flash flash-{{ 'ok' if category == 'ok' else 'error' }}">
+        {{ icon('alert', 16) }} <span>{{ message }}</span>
+      </div>
+      {% endfor %}
+    {% endwith %}
+
+    <form method="post" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label class="field">
+        <span>Username</span>
+        <input type="text" name="username" autocomplete="username" required autofocus
+               placeholder="admin">
+      </label>
+      <label class="field">
+        <span>Password</span>
+        <input type="password" name="password" autocomplete="current-password"
+               required placeholder="••••••••">
+      </label>
+      <button class="btn btn-primary btn-block" type="submit">Masuk ke Dashboard</button>
+    </form>
+
+    <div class="auth-foot">
+      Terbatas untuk personel yang berwenang. Semua aktivitas tercatat di audit log.
+    </div>
+  </div>
+</body>
+</html>

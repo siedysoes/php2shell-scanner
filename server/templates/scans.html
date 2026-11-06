@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Riwayat Scan — {{ app_name }}{% endblock %}
+{% block page_title %}Riwayat Scan{% endblock %}
+{% block page_sub %}<span class="sub">{{ total }} total scan tercatat</span>{% endblock %}
+{% block page_actions %}
+<div class="filter-group">
+  <a class="btn btn-sm {{ 'btn-primary' if not status }}" href="{{ url_for('pages.scans_list') }}">Semua</a>
+  <a class="btn btn-sm {{ 'btn-primary' if status == 'running' }}" href="{{ url_for('pages.scans_list', status='running') }}">Berjalan</a>
+  <a class="btn btn-sm {{ 'btn-primary' if status == 'done' }}" href="{{ url_for('pages.scans_list', status='done') }}">Selesai</a>
+  <a class="btn btn-sm {{ 'btn-primary' if status == 'failed' }}" href="{{ url_for('pages.scans_list', status='failed') }}">Gagal</a>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="panel">
+  {% if scans %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr>
+        <th>#</th><th>Nama</th><th>Project</th><th>Mode</th><th>Progres</th>
+        <th>Rentan</th><th>Status</th><th>Selesai</th><th></th>
+      </tr></thead>
+      <tbody>
+        {% for s in scans %}
+        <tr onclick="location.href='{{ url_for('pages.scan_detail', scan_id=s.id) }}'" class="click">
+          <td class="mono">{{ s.id }}</td>
+          <td>
+            <b>{{ s.name or '-' }}</b>
+            <div class="hint">{{ s.trigger_type }}{% if s.project_name %} · via {{ s.project_name }}{% endif %}</div>
+          </td>
+          <td>{{ s.project_name or 'Ad-hoc' }}</td>
+          <td><span class="tag {{ s.mode }}">{{ s.mode }}</span></td>
+          <td>
+            <div class="progress"><div class="bar" style="width: {{ (100 * s.completed_targets / s.total_targets) if s.total_targets else 0 }}%"></div></div>
+            <span class="hint">{{ s.completed_targets }}/{{ s.total_targets }}</span>
+          </td>
+          <td>{% if s.vulnerable_count %}<b class="red-text">{{ s.vulnerable_count }}</b>{% else %}0{% endif %}</td>
+          <td><span class="badge {{ s.status }}">{{ s.status }}</span></td>
+          <td class="hint">{{ (s.finished_at or s.created_at) | localtime }}</td>
+          <td class="actions" onclick="event.stopPropagation()">
+            {% if current_user.role == 'admin' %}
+            <form method="post" class="inline"
+                  action="{{ url_for('pages.scan_delete', scan_id=s.id) }}"
+                  data-confirm="Hapus scan #{{ s.id }} beserta hasilnya?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="btn btn-xs btn-danger-ghost">{{ icon('trash', 13) }}</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pages_count > 1 %}
+  <div class="pager">
+    {% for p in range(1, pages_count + 1) %}
+    <a class="btn btn-xs {{ 'btn-primary' if p == page }}"
+       href="{{ url_for('pages.scans_list', page=p, status=status) }}">{{ p }}</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% else %}
+  <div class="empty">
+    <div class="empty-icon">{{ icon('scan', 26) }}</div>
+    <h2>Belum ada scan</h2>
+    <p>Jalankan scan dari Dashboard (Scan Cepat) atau dari halaman Project.</p>
+    <a class="btn btn-primary" href="{{ url_for('pages.dashboard') }}#quickscan">Ke Scan Cepat</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

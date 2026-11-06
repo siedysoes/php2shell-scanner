@@ -1,0 +1,23 @@
+# Byte-compiled / DB
+__pycache__/
+*.py[cod]
+instance/
+*.db
+*.db-wal
+*.db-shm
+
+# Hasil scan lokal & demo
+demo_hasil.json
+demo_laporan.html
+*.log
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Env
+.venv/
+venv/
+env/

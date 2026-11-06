@@ -1,0 +1,291 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Pengaturan — {{ app_name }}{% endblock %}
+{% block page_title %}Pengaturan{% endblock %}
+{% block page_sub %}<span class="sub">Umum, API, notifikasi & lisensi</span>{% endblock %}
+
+{% block content %}
+<div class="tabs">
+  <a class="tab {{ 'active' if not request.args.get('tab') }}" href="#umum" data-tab="umum">Umum</a>
+  <a class="tab {{ 'active' if request.args.get('tab') == 'api' }}" href="#apikeys" data-tab="api">API Keys</a>
+  <a class="tab {{ 'active' if request.args.get('tab') == 'notif' }}" href="#notifications" data-tab="notif">Notifikasi</a>
+  <a class="tab {{ 'active' if request.args.get('tab') == 'lisensi' }}" href="#lisensi" data-tab="lisensi">Lisensi</a>
+</div>
+
+<!-- ============ UMUM ============ -->
+<section class="tab-panel {{ 'active' if not request.args.get('tab') }}" id="tab-umum">
+  <div class="grid-2 uneven">
+    <div class="panel">
+      <div class="panel-head"><h2>Aplikasi</h2></div>
+      <form method="post" action="{{ url_for('pages.settings_general') }}" class="stack">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label class="field"><span>Nama aplikasi (branding)</span>
+          <input type="text" name="app_name" value="{{ app_name }}" maxlength="60"></label>
+        <label class="field"><span>Timeout scan (detik, 5–300)</span>
+          <input type="number" name="scan_timeout" value="{{ scan_timeout }}" min="5" max="300"></label>
+        <label class="check">
+          <input type="checkbox" name="tls_insecure" value="1" {{ 'checked' if tls_insecure == '1' }}>
+          <span>Abaikan verifikasi sertifikat TLS (untuk server self-signed/internal)</span>
+        </label>
+        <label class="check {{ '' if lic.premium else 'locked' }}">
+          <input type="checkbox" name="footer_credit" value="1"
+                 {{ 'checked' if footer_credit == '1' }} {{ 'disabled' if not lic.premium }}>
+          <span>Tampilkan kredit footer “{{ app_name }}”
+            {% if not lic.premium %}<span class="chip-pro">PRO</span>{% endif %}</span>
+        </label>
+        <button class="btn btn-primary btn-sm">Simpan Pengaturan</button>
+      </form>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Ganti Password Admin</h2></div>
+      <form method="post" action="{{ url_for('pages.settings_password') }}" class="stack">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label class="field"><span>Password lama</span>
+          <input type="password" name="old_password" required></label>
+        <label class="field"><span>Password baru (min 8)</span>
+          <input type="password" name="new_password" required minlength="8"></label>
+        <button class="btn btn-primary btn-sm">Ganti Password</button>
+      </form>
+      <hr class="sep">
+      <div class="hint">
+        <b>Mode CLI tetap tersedia</b> — jalankan scanner dari terminal:
+        <code>python php2shell_scanner.py -u https://contoh.ac.id</code>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ API KEYS ============ -->
+<section class="tab-panel {{ 'active' if request.args.get('tab') == 'api' }}" id="tab-api">
+  {% if not premium %}
+  <div class="panel lock-panel">
+    <div class="lock-icon">{{ icon('key', 26) }}</div>
+    <h2>REST API adalah Fitur Premium</h2>
+    <p>Integrasikan scanner ke Zabbix, CI/CD, atau script sendiri melalui
+       <code>GET/POST /api/v1/…</code> dengan API key &amp; rate limit 120 req/menit.</p>
+    <a class="btn btn-primary" href="{{ url_for('pages.upsell') }}">Aktivasi Lisensi</a>
+  </div>
+  {% else %}
+  <div class="panel">
+    <div class="panel-head">
+      <h2>{{ icon('key', 16) }} API Keys</h2>
+      <button class="btn btn-sm btn-primary" onclick="openModal('newKey')">{{ icon('plus', 13) }} Buat Key</button>
+    </div>
+
+    {% if session.get('revealed_api_key') %}
+    <div class="flash flash-ok reveal-key">
+      {{ icon('key', 16) }}
+      <span>Key baru: <code class="raw-key">{{ session['revealed_api_key'] }}</code></span>
+      <button class="btn btn-xs" onclick="copyText('{{ session['revealed_api_key'] }}', this)">Salin</button>
+    </div>
+    {% do session.pop('revealed_api_key', None) %}
+    {% endif %}
+
+    {% if api_keys %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Nama</th><th>Key</th><th>Pemilik</th><th>Dibuat</th><th>Terakhir dipakai</th><th></th></tr></thead>
+        <tbody>
+          {% for k in api_keys %}
+          <tr {{ 'class=revoked' if k.revoked }}>
+            <td><b>{{ k.name }}</b></td>
+            <td class="mono">{{ k.key_prefix }}</td>
+            <td>{{ k.username or '-' }}</td>
+            <td class="hint">{{ k.created_at | localtime }}</td>
+            <td class="hint">{% if k.last_used %}{{ k.last_used | localtime }}{% else %}belum pernah{% endif %}</td>
+            <td class="actions">
+              {% if not k.revoked %}
+              <form method="post" class="inline"
+                    action="{{ url_for('pages.apikey_revoke', kid=k.id) }}"
+                    data-confirm="Cabut API key '{{ k.name }}'?">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="btn btn-xs btn-danger-ghost">Cabut</button>
+              </form>
+              {% else %}<span class="hint">dicabut</span>{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty mini"><p>Belum ada API key.</p></div>
+    {% endif %}
+
+    <div class="api-help">
+      <b>Contoh pemakaian:</b>
+      <pre>curl -H "X-API-Key: p2s_…" http://127.0.0.1:5000/api/v1/stats
+
+curl -X POST -H "X-API-Key: p2s_…" -H "Content-Type: application/json" \
+     -d '{"targets":["https://contoh.ac.id"],"mode":"passive"}' \
+     http://127.0.0.1:5000/api/v1/scans</pre>
+      <p class="hint">Endpoint: <code>/api/v1/health</code> <code>/me</code> <code>/stats</code>
+        <code>/projects</code> <code>/scans</code> <code>/scans/&lt;id&gt;</code>
+        <code>/scans/&lt;id&gt;/results</code> <code>/findings</code></p>
+    </div>
+  </div>
+
+  <div class="modal-content" id="newKey" hidden>
+    <form method="post" action="{{ url_for('pages.apikey_create') }}" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label class="field"><span>Nama key *</span>
+        <input type="text" name="name" required placeholder="Integrasi Zabbix"></label>
+      <button class="btn btn-primary" type="submit">Buat API Key</button>
+    </form>
+  </div>
+  {% endif %}
+</section>
+
+<!-- ============ NOTIFIKASI ============ -->
+<section class="tab-panel {{ 'active' if request.args.get('tab') == 'notif' }}" id="tab-notif">
+  {% if not premium %}
+  <div class="panel lock-panel">
+    <div class="lock-icon">{{ icon('bell', 26) }}</div>
+    <h2>Notifikasi adalah Fitur Premium</h2>
+    <p>Kirim peringatan otomatis via <b>Webhook</b> (Slack, Discord, bot internal)
+       atau <b>Email SMTP</b> setiap kali scan menemukan target rentan.</p>
+    <a class="btn btn-primary" href="{{ url_for('pages.upsell') }}">Aktivasi Lisensi</a>
+  </div>
+  {% else %}
+  <div class="grid-2">
+    <div class="panel">
+      <div class="panel-head"><h2>Kanal Aktif</h2></div>
+      {% if notifications %}
+      <ul class="mini-list">
+        {% for n in notifications %}
+        <li>
+          <div>
+            <b>{{ n.name or n.type }}</b>
+            <span class="badge {{ 'done' if n.enabled else 'failed' }}">{{ n.type }}</span>
+          </div>
+          <div class="row tight">
+            <form method="post" class="inline"
+                  action="{{ url_for('pages.notification_toggle', nid=n.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="btn btn-xs">{{ 'Nonaktifkan' if n.enabled else 'Aktifkan' }}</button>
+            </form>
+            <form method="post" class="inline"
+                  action="{{ url_for('pages.notification_test', nid=n.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="btn btn-xs">Uji Kirim</button>
+            </form>
+            <form method="post" class="inline"
+                  action="{{ url_for('pages.notification_delete', nid=n.id) }}"
+                  data-confirm="Hapus kanal notifikasi ini?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="btn btn-xs btn-danger-ghost">{{ icon('trash', 13) }}</button>
+            </form>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="empty mini"><p>Belum ada kanal notifikasi.</p></div>
+      {% endif %}
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Tambah Kanal</h2></div>
+      <form method="post" action="{{ url_for('pages.notification_create') }}" class="stack">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label class="field"><span>Jenis</span>
+          <select name="type" id="notifType" onchange="toggleNotifFields()">
+            <option value="webhook">Webhook (JSON POST)</option>
+            <option value="email">Email (SMTP)</option>
+          </select></label>
+        <label class="field"><span>Nama kanal</span>
+          <input type="text" name="name" placeholder="Slack tim keamanan"></label>
+
+        <div id="webhookFields" class="stack">
+          <label class="field"><span>URL webhook *</span>
+            <input type="url" name="url" placeholder="https://hooks.slack.com/services/…"></label>
+          <label class="field"><span>Token Bearer (opsional)</span>
+            <input type="text" name="token" placeholder="untuk header Authorization"></label>
+        </div>
+
+        <div id="emailFields" class="stack" hidden>
+          <div class="row">
+            <label class="field grow"><span>SMTP host *</span>
+              <input type="text" name="smtp_host" placeholder="smtp.kampus.ac.id"></label>
+            <label class="field grow" style="max-width:110px"><span>Port</span>
+              <input type="number" name="smtp_port" value="587"></label>
+          </div>
+          <div class="row">
+            <label class="field grow"><span>SMTP user</span>
+              <input type="text" name="smtp_user"></label>
+            <label class="field grow"><span>SMTP password</span>
+              <input type="password" name="smtp_pass"></label>
+          </div>
+          <div class="row">
+            <label class="field grow"><span>Pengirim</span>
+              <input type="text" name="from" placeholder="php2shell@kampus.ac.id"></label>
+            <label class="field grow"><span>Tujuan (pisahkan koma) *</span>
+              <input type="text" name="to" placeholder="tim1@…, tim2@…"></label>
+          </div>
+          <label class="check"><input type="checkbox" name="use_tls" value="1" checked>
+            <span>Gunakan TLS/STARTTLS</span></label>
+        </div>
+
+        <label class="check"><input type="checkbox" name="test" value="1" checked>
+          <span>Kirim uji coba saat menyimpan</span></label>
+        <button class="btn btn-primary" type="submit">Simpan Kanal</button>
+      </form>
+    </div>
+  </div>
+  {% endif %}
+</section>
+
+<!-- ============ LISENSI ============ -->
+<section class="tab-panel {{ 'active' if request.args.get('tab') == 'lisensi' }}" id="tab-lisensi">
+  <div class="grid-2 uneven">
+    <div class="panel">
+      <div class="panel-head"><h2>{{ icon('crown', 16) }} Status Lisensi</h2></div>
+      <div class="lic-status {{ 'pro' if lic.premium else 'free' }}">
+        <div class="lic-tier">{{ lic.tier | upper }}</div>
+        <ul>
+          <li>{{ lic.reason }}</li>
+          {% if lic.key_masked %}<li class="mono">{{ lic.key_masked }}</li>{% endif %}
+          {% if lic.expires %}<li>Berlaku s/d {{ lic.expires | int }}</li>{% endif %}
+        </ul>
+      </div>
+      <form method="post" action="{{ url_for('pages.license_deactivate') }}" class="mt">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="btn btn-sm btn-danger-ghost" {{ 'hidden' if not lic.valid }}>Nonaktifkan Lisensi</button>
+      </form>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Aktivasi</h2></div>
+      <form method="post" action="{{ url_for('pages.license_activate') }}" class="stack">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label class="field"><span>Kunci lisensi</span>
+          <input type="text" name="license_key" class="mono"
+                 placeholder="P2S-PREMIUM-…" value="{{ lic.key_masked if not lic.valid }}"></label>
+        <button class="btn btn-primary" type="submit">Aktifkan</button>
+      </form>
+      <hr class="sep">
+      <div class="hint">
+        Kunci diterbitkan oleh vendor. Fitur premium: <b>jadwal scan, REST API,
+        multi-user, notifikasi</b> &amp; <b>white-label</b>.
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function toggleNotifFields() {
+  const t = document.getElementById("notifType").value;
+  document.getElementById("webhookFields").hidden = t !== "webhook";
+  document.getElementById("emailFields").hidden = t !== "email";
+}
+// Sinkronkan tab aktif dengan hash
+document.addEventListener("DOMContentLoaded", () => {
+  const hash = (location.hash || "").replace("#", "");
+  const map = { umum: "umum", apikeys: "api", notifications: "notif", lisensi: "lisensi" };
+  if (map[hash]) activateTab(map[hash]);
+});
+</script>
+{% endblock %}

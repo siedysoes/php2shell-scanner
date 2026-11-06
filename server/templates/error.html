@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} — {{ app_name }}{% endblock %}
+{% block page_title %}Error {{ code }}{% endblock %}
+{% block content %}
+<div class="panel empty">
+  <div class="empty-icon">!</div>
+  <h2>{{ code }}</h2>
+  <p>{{ message }}</p>
+  <a class="btn btn-primary" href="{{ url_for('pages.dashboard') }}">Kembali ke Dashboard</a>
+</div>
+{% endblock %}

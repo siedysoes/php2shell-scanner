@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Project — {{ app_name }}{% endblock %}
+{% block page_title %}Project &amp; Target{% endblock %}
+{% block page_sub %}<span class="sub">Kelompokkan aset per unit lingkungan</span>{% endblock %}
+{% block page_actions %}
+{% if current_user.role in ('analyst', 'admin') %}
+<button class="btn btn-primary" onclick="openModal('newProject')">{{ icon('plus', 14) }} Project Baru</button>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+{% if projects %}
+<div class="card-grid">
+  {% for p in projects %}
+  <a class="proj-card" href="{{ url_for('pages.project_detail', project_id=p.id) }}">
+    <div class="proj-top">
+      <span class="proj-dot" style="background: {{ p.color }}"></span>
+      <h3>{{ p.name }}</h3>
+    </div>
+    <p>{{ p.description or 'Tanpa deskripsi' }}</p>
+    <div class="proj-stats">
+      <span><b>{{ p.target_count }}</b> target</span>
+      <span><b>{{ p.enabled_count }}</b> aktif</span>
+      <span class="hint">{{ p.created_at[:10] }}</span>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<div class="panel empty">
+  <div class="empty-icon">{{ icon('folder', 26) }}</div>
+  <h2>Belum ada project</h2>
+  <p>Buat project untuk mengelompokkan target — misal per kampus, unit kerja, atau lingkungan (dev/staging/produksi).</p>
+  {% if current_user.role in ('analyst', 'admin') %}
+  <button class="btn btn-primary" onclick="openModal('newProject')">{{ icon('plus', 14) }} Buat Project Pertama</button>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="modal-content" id="newProject" hidden>
+  <form method="post" action="{{ url_for('pages.project_create') }}" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="field"><span>Nama project *</span>
+      <input type="text" name="name" required placeholder="Portal Akademik"></label>
+    <label class="field"><span>Deskripsi</span>
+      <input type="text" name="description" placeholder="Aset publik kampus A"></label>
+    <div class="row">
+      <label class="field grow"><span>Warna penanda</span>
+        <input type="color" name="color" value="#38bdf8" class="color-input"></label>
+    </div>
+    <label class="field"><span>Target awal — satu URL per baris (opsional)</span>
+      <textarea name="targets" rows="4" placeholder="https://portal.kampus.ac.id"></textarea></label>
+    <button class="btn btn-primary" type="submit">Buat Project</button>
+  </form>
+</div>
+{% endblock %}

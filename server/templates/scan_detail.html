@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Scan #{{ scan.id }} — {{ app_name }}{% endblock %}
+{% block page_title %}Scan #{{ scan.id }}{% endblock %}
+{% block page_sub %}
+<span class="sub">
+  {{ scan.name or 'Tanpa nama' }} ·
+  <span class="tag {{ scan.mode }}">{{ scan.mode }}</span>
+  <span class="badge {{ scan.status }}" id="statusBadge">{{ scan.status }}</span>
+  {% if project %}· <a class="link" href="{{ url_for('pages.project_detail', project_id=project.id) }}">{{ project.name }}</a>{% endif %}
+</span>
+{% endblock %}
+{% block page_actions %}
+<a class="btn btn-sm" href="{{ url_for('pages.scan_export_json', scan_id=scan.id) }}">
+  {{ icon('download', 13) }} JSON</a>
+<a class="btn btn-sm" href="{{ url_for('pages.scan_export_html', scan_id=scan.id) }}">
+  {{ icon('download', 13) }} HTML</a>
+{% endblock %}
+
+{% block content %}
+{% set running = scan.status in ('queued', 'running') %}
+
+<div class="panel" id="progressPanel" {{ '' if running else 'hidden' }}>
+  <div class="panel-head">
+    <h2><span class="pulse"></span> {{ 'Menunggu antrean…' if scan.status == 'queued' else 'Scan berjalan…' }}</h2>
+    <span class="hint" id="progressText">{{ scan.completed_targets }}/{{ scan.total_targets }} target</span>
+  </div>
+  <div class="progress big"><div class="bar" id="progressBar"
+       style="width: {{ (100 * scan.completed_targets / scan.total_targets) if scan.total_targets else 0 }}%"></div></div>
+</div>
+
+{% if summary %}
+<section class="stat-grid">
+  <div class="stat-card">
+    <div class="stat-ic cyan">{{ icon('target', 18) }}</div>
+    <div class="stat-body"><b>{{ summary.total }}</b><span>Total Target</span></div>
+  </div>
+  <div class="stat-card {{ 'danger' if summary.vulnerable }}">
+    <div class="stat-ic red">{{ icon('alert', 18) }}</div>
+    <div class="stat-body"><b>{{ summary.vulnerable }}</b><span>RENTAN</span></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-ic green">{{ icon('check', 18) }}</div>
+    <div class="stat-body"><b>{{ summary.counts.get('FIXED', 0) }}</b><span>Aman (patched)</span></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-ic yellow">{{ icon('shield', 18) }}</div>
+    <div class="stat-body"><b>{{ summary.risk }}</b><span>Level Risiko</span></div>
+  </div>
+</section>
+{% elif scan.error %}
+<div class="flash flash-error">{{ icon('alert', 16) }} <span>{{ scan.error }}</span></div>
+{% endif %}
+
+{% if summary and summary.recommendations %}
+<div class="panel">
+  <div class="panel-head"><h2>Rekomendasi</h2></div>
+  <ol class="reco">
+    {% for r in summary.recommendations %}<li>{{ r }}</li>{% endfor %}
+  </ol>
+</div>
+{% endif %}
+
+<div class="panel">
+  <div class="panel-head">
+    <h2>Hasil Per Target</h2>
+    <div class="filter-group">
+      <a class="btn btn-xs {{ 'btn-primary' if not verdict }}"
+         href="{{ url_for('pages.scan_detail', scan_id=scan.id) }}">Semua</a>
+      <a class="btn btn-xs {{ 'btn-primary' if verdict == 'VULNERABLE' }}"
+         href="{{ url_for('pages.scan_detail', scan_id=scan.id, verdict='VULNERABLE') }}">RENTAN</a>
+      <a class="btn btn-xs {{ 'btn-primary' if verdict == 'FIXED' }}"
+         href="{{ url_for('pages.scan_detail', scan_id=scan.id, verdict='FIXED') }}">AMAN</a>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr>
+        <th>Verdict</th><th>Target</th><th>Versi PHP</th><th>SAPI</th>
+        <th>Alasan</th><th>Durasi</th>
+      </tr></thead>
+      <tbody id="resultsBody">
+        {% for r in results %}
+        <tr>
+          <td><span class="badge verdict {{ r.verdict }}">{{ verdict_label.get(r.verdict, r.verdict) }}</span></td>
+          <td class="mono">{{ r.target }}</td>
+          <td>{{ r.php_version or '-' }}</td>
+          <td class="hint">{{ r.sapi or '-' }}</td>
+          <td class="reason">{{ r.reason or '-' }}
+            {% set sigs = r.signals | fromjson if r.signals else [] %}
+            {% if sigs %}
+            <ul class="signals">{% for s in sigs %}<li>{{ s }}</li>{% endfor %}</ul>
+            {% endif %}
+          </td>
+          <td class="hint">{{ r.duration_ms }} ms</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="hint center">Belum ada hasil{% if running %} — hasil muncul saat target selesai dipindai{% endif %}.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if running %}
+<script>
+scanPoll({{ scan.id }}, {{ scan.total_targets }});
+</script>
+{% endif %}
+{% endblock %}

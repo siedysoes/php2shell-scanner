@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Upgrade — {{ app_name }}{% endblock %}
+{% block page_title %}Paket &amp; Lisensi{% endblock %}
+{% block page_sub %}<span class="sub">Open core — dasar gratis, otomasi premium</span>{% endblock %}
+
+{% block content %}
+<div class="pricing">
+  <div class="price-card">
+    <div class="price-head free">
+      <h2>Community</h2>
+      <div class="price">Gratis</div>
+      <span class="hint">Open source — selamanya</span>
+    </div>
+    <ul class="feat">
+      <li class="yes">Dashboard &amp; riwayat scan</li>
+      <li class="yes">Manajemen project &amp; target</li>
+      <li class="yes">Scan manual (pasif &amp; probe)</li>
+      <li class="yes">Laporan JSON &amp; HTML</li>
+      <li class="yes">1 akun admin</li>
+      <li class="yes">CLI scanner penuh</li>
+      <li class="no">Jadwal scan otomatis</li>
+      <li class="no">REST API + API key</li>
+      <li class="no">Notifikasi email/webhook</li>
+      <li class="no">Multi-user &amp; role</li>
+      <li class="no">White-label (sembunyi kredit)</li>
+    </ul>
+    <div class="price-foot hint">Sudah terpasang — fitur dasar aktif.</div>
+  </div>
+
+  <div class="price-card featured">
+    <div class="price-ribbon">REKOMENDASI</div>
+    <div class="price-head pro">
+      <h2>Premium</h2>
+      <div class="price">Lisensi</div>
+      <span class="hint">Aktivasi kunci, tanpa batas waktu</span>
+    </div>
+    <ul class="feat">
+      <li class="yes">Semua fitur Community</li>
+      <li class="yes">Jadwal scan harian/interval</li>
+      <li class="yes">REST API + API key + rate limit</li>
+      <li class="yes">Notifikasi webhook &amp; email</li>
+      <li class="yes">Multi-user: Admin/Analyst/Viewer</li>
+      <li class="yes">White-label (nama &amp; kredit sendiri)</li>
+      <li class="yes">Prioritas update advisory CVE</li>
+    </ul>
+    <div class="price-foot">
+      <b>Dapatkan kunci lisensi dari vendor,</b>
+      lalu tempel di menu <a class="link" href="{{ url_for('pages.settings') }}#lisensi">Pengaturan → Lisensi</a>.
+    </div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head"><h2>Status Saat Ini</h2></div>
+  <p>
+    Lisensi: <span class="badge {{ 'done' if lic.premium else 'failed' }}">{{ lic.tier | upper }}</span>
+    — {{ lic.reason }}
+  </p>
+  <p class="hint">Halaman ini hanya pratinjau. Aktivasi dilakukan oleh admin di
+    <a class="link" href="{{ url_for('pages.settings') }}#lisensi">Pengaturan → Lisensi</a>.</p>
+</div>
+{% endblock %}

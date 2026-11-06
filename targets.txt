@@ -1,0 +1,5 @@
+# Daftar target — satu URL per baris, baris diawali # diabaikan
+# Contoh:
+# https://portal.kampus.ac.id
+# https://sim.example.ac.id
+# http://192.168.1.10/

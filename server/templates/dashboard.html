@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Dashboard — {{ app_name }}{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% block page_sub %}<span class="sub">Postur keamanan PHP2Shell Anda</span>{% endblock %}
+{% block page_actions %}
+{% if n_running %}
+<a class="btn btn-ghost" href="{{ url_for('pages.scans_list', status='running') }}">
+  <span class="pulse"></span> {{ n_running }} scan berjalan
+</a>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<section class="stat-grid">
+  <div class="stat-card">
+    <div class="stat-ic blue">{{ icon('folder', 18) }}</div>
+    <div class="stat-body"><b>{{ n_projects }}</b><span>Project</span></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-ic purple">{{ icon('target', 18) }}</div>
+    <div class="stat-body"><b>{{ n_targets }}</b><span>Target ({{ n_targets_enabled }} aktif)</span></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-ic cyan">{{ icon('scan', 18) }}</div>
+    <div class="stat-body"><b>{{ n_scans }}</b><span>Scan ({{ n_scans_done }} selesai)</span></div>
+  </div>
+  <div class="stat-card {{ 'danger' if vuln_targets }}">
+    <div class="stat-ic red">{{ icon('alert', 18) }}</div>
+    <div class="stat-body"><b>{{ vuln_targets }}</b><span>Target Rentan</span></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-ic {{ 'red' if risk == 'KRITIS' else ('green' if risk == 'AMAN' else 'yellow') }}">
+      {{ icon('shield', 18) }}
+    </div>
+    <div class="stat-body"><b class="risk-{{ risk | lower | replace(' ', '-') }}">{{ risk }}</b><span>Level Risiko</span></div>
+  </div>
+</section>
+
+<div class="grid-2">
+  <div class="panel">
+    <div class="panel-head"><h2>Tren 14 Hari</h2><span class="hint">scan selesai vs temuan rentan</span></div>
+    <div class="chart-box"><canvas id="trendChart"></canvas></div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2>Distribusi Status Target</h2><span class="hint">status terakhir per target</span></div>
+    <div class="chart-box donut"><canvas id="verdictChart"></canvas></div>
+  </div>
+</div>
+
+<div class="grid-2 uneven">
+  <div class="panel" id="quickscan">
+    <div class="panel-head"><h2>{{ icon('play', 16) }} Scan Cepat</h2></div>
+    <form method="post" action="{{ url_for('pages.run_adhoc_scan') }}" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label class="field">
+        <span>Target — satu URL per baris (maks 500)</span>
+        <textarea name="targets" rows="6" required
+          placeholder="https://portal.kampus.ac.id&#10;https://sim.example.ac.id"></textarea>
+      </label>
+      <div class="row">
+        <label class="field grow">
+          <span>Mode</span>
+          <select name="mode">
+            <option value="passive">Pasif (aman, baca header saja)</option>
+            <option value="probe">Probe aktif (deteksi crash ±29 MiB/path)</option>
+          </select>
+        </label>
+        <label class="field grow">
+          <span>Nama scan</span>
+          <input type="text" name="name" placeholder="Scan manual">
+        </label>
+      </div>
+      <button class="btn btn-primary" type="submit">{{ icon('play', 14) }} Mulai Scan</button>
+      <p class="hint">Mode probe berpotensi merestart worker PHP — hanya untuk sistem yang Anda berwenang uji.</p>
+    </form>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>{{ icon('alert', 16) }} Target Rentan Terbaru</h2>
+      <a class="link" href="{{ url_for('pages.scans_list') }}">semua riwayat</a>
+    </div>
+    {% if latest_vuln %}
+    <ul class="vuln-list">
+      {% for r in latest_vuln %}
+      <li>
+        <span class="dot red"></span>
+        <div>
+          <b>{{ r.target }}</b>
+          <p>{{ r.reason or 'Terindikasi rentan PHP2Shell' }}</p>
+          <span class="meta">{{ r.checked_at | localtime }}{% if r.php_version %} · PHP {{ r.php_version }}{% endif %}</span>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="empty mini">
+      <div class="empty-icon green">{{ icon('check', 22) }}</div>
+      <p>Belum ada target rentan terdeteksi.<br><span class="hint">Jalankan scan untuk memeriksa aset Anda.</span></p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+{% if running %}
+<div class="panel">
+  <div class="panel-head"><h2><span class="pulse"></span> Sedang Berjalan</h2></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Scan</th><th>Project</th><th>Mode</th><th>Progres</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for s in running %}
+        <tr onclick="location.href='{{ url_for('pages.scan_detail', scan_id=s.id) }}'" class="click">
+          <td><b>#{{ s.id }}</b> {{ s.name or '-' }}</td>
+          <td>{{ s.project_name or 'Ad-hoc' }}</td>
+          <td><span class="tag {{ s.mode }}">{{ s.mode }}</span></td>
+          <td>
+            <div class="progress"><div class="bar" style="width: {{ (100 * s.completed_targets / s.total_targets) if s.total_targets else 0 }}%"></div></div>
+            <span class="hint">{{ s.completed_targets }}/{{ s.total_targets }}</span>
+          </td>
+          <td><span class="badge {{ s.status }}">{{ s.status }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="panel">
+  <div class="panel-head">
+    <h2>Scan Terakhir</h2>
+    <a class="link" href="{{ url_for('pages.scans_list') }}">lihat semua →</a>
+  </div>
+  {% if recent %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>#</th><th>Nama</th><th>Project</th><th>Mode</th><th>Target</th><th>Rentan</th><th>Status</th><th>Waktu</th></tr></thead>
+      <tbody>
+        {% for s in recent %}
+        <tr onclick="location.href='{{ url_for('pages.scan_detail', scan_id=s.id) }}'" class="click">
+          <td class="mono">{{ s.id }}</td>
+          <td>{{ s.name or '-' }}</td>
+          <td>{{ s.project_name or 'Ad-hoc' }}</td>
+          <td><span class="tag {{ s.mode }}">{{ s.mode }}</span></td>
+          <td>{{ s.completed_targets }}/{{ s.total_targets }}</td>
+          <td>{% if s.vulnerable_count %}<b class="red-text">{{ s.vulnerable_count }}</b>{% else %}0{% endif %}</td>
+          <td><span class="badge {{ s.status }}">{{ s.status }}</span></td>
+          <td class="hint">{{ (s.finished_at or s.created_at)[:16] }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty mini">
+    <p>Belum ada scan. Mulai dari <b>Scan Cepat</b> di atas atau buat project.</p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const days = {{ days | tojson }};
+const scanSeries = {{ scan_series | tojson }};
+const vulnSeries = {{ vuln_series | tojson }};
+const verdictMap = {{ verdict_map | tojson }};
+const verdictLabels = {
+  VULNERABLE: "RENTAN", FIXED: "AMAN", NO_SIGNAL: "TIDAK ADA SINYAL",
+  UNKNOWN: "TIDAK DIKETAHUI", NOT_PHP: "PHP TIDAK TERDETEKSI",
+  INCONCLUSIVE: "TIDAK KONKLUSIF", ERROR: "GAGAL"
+};
+document.addEventListener("DOMContentLoaded", () => {
+  if (!window.Chart) {
+    // CDN tidak terjangkau — tampilkan catatan agar panel tidak kosong
+    document.querySelectorAll(".chart-box").forEach((box) => {
+      box.innerHTML = '<div class="empty mini"><p class="hint">' +
+        "Grafik tidak dimuat (CDN Chart.js tidak terjangkau). " +
+        "Data tetap tersedia di tabel riwayat scan.</p></div>";
+    });
+    return;
+  }
+  const grid = "rgba(255,255,255,.06)", tick = "#8b9bb0";
+
+  new Chart(document.getElementById("trendChart"), {
+    type: "line",
+    data: {
+      labels: days,
+      datasets: [
+        { label: "Scan selesai", data: scanSeries, borderColor: "#38bdf8",
+          backgroundColor: "rgba(56,189,248,.12)", fill: true, tension: .35,
+          pointRadius: 2, borderWidth: 2 },
+        { label: "Temuan rentan", data: vulnSeries, borderColor: "#ff5d6c",
+          backgroundColor: "rgba(255,93,108,.10)", fill: true, tension: .35,
+          pointRadius: 2, borderWidth: 2 }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: tick, boxWidth: 12 } } },
+      scales: {
+        x: { ticks: { color: tick, maxRotation: 0 }, grid: { color: grid } },
+        y: { beginAtZero: true, ticks: { color: tick, precision: 0 },
+             grid: { color: grid } }
+      }
+    }
+  });
+
+  const colors = {
+    VULNERABLE: "#ff5d6c", FIXED: "#3ddc84", NO_SIGNAL: "#38bdf8",
+    UNKNOWN: "#f5b942", NOT_PHP: "#5d6c80", INCONCLUSIVE: "#a78bfa",
+    ERROR: "#fb923c"
+  };
+  const entries = Object.entries(verdictMap).filter(([, v]) => v > 0);
+  new Chart(document.getElementById("verdictChart"), {
+    type: "doughnut",
+    data: {
+      labels: entries.map(([k]) => verdictLabels[k] || k),
+      datasets: [{
+        data: entries.map(([, v]) => v),
+        backgroundColor: entries.map(([k]) => colors[k] || "#5d6c80"),
+        borderColor: "#131a24", borderWidth: 2
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, cutout: "62%",
+      plugins: { legend: { position: "right",
+        labels: { color: tick, boxWidth: 12, padding: 10 } } }
+    }
+  });
+});
+</script>
+{% endblock %}

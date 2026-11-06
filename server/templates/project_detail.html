@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ project.name }} — {{ app_name }}{% endblock %}
+{% block page_title %}{{ project.name }}{% endblock %}
+{% block page_sub %}<span class="sub">{{ project.description or 'Project' }}</span>{% endblock %}
+{% block page_actions %}
+{% if current_user.role in ('analyst', 'admin') and targets %}
+<form method="post" action="{{ url_for('pages.project_scan', project_id=project.id) }}" class="inline">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <select name="mode" class="inline-select">
+    <option value="passive">Pasif</option>
+    <option value="probe">Probe aktif</option>
+  </select>
+  <button class="btn btn-primary">{{ icon('play', 14) }} Scan Project</button>
+</form>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="grid-2 uneven">
+  <div class="panel">
+    <div class="panel-head">
+      <h2>{{ icon('target', 16) }} Target ({{ targets | length }})</h2>
+      {% if current_user.role in ('analyst', 'admin') %}
+      <button class="btn btn-sm" onclick="openModal('addTarget')">{{ icon('plus', 13) }} Tambah</button>
+      {% endif %}
+    </div>
+    {% if targets %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>URL</th><th>Label / Tag</th><th>Status Terakhir</th><th>Aksi</th></tr></thead>
+        <tbody>
+          {% for t in targets %}
+          {% set last = latest.get(t.url) %}
+          <tr>
+            <td class="mono">{{ t.url }}</td>
+            <td>
+              {{ t.label or '-' }}
+              {% if t.tags %}<div class="hint">{{ t.tags }}</div>{% endif %}
+            </td>
+            <td>
+              {% if last %}
+              <span class="badge verdict {{ last.verdict }}">{{ verdict_label.get(last.verdict, last.verdict) }}</span>
+              {% if last.php_version %}<span class="hint"> PHP {{ last.php_version }}</span>{% endif %}
+              {% else %}<span class="hint">belum dipindai</span>{% endif %}
+            </td>
+            <td class="actions">
+              <form method="post" class="inline"
+                    action="{{ url_for('pages.target_update', target_id=t.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="enabled" value="{{ '0' if t.enabled else '1' }}">
+                <input type="hidden" name="label" value="{{ t.label }}">
+                <input type="hidden" name="tags" value="{{ t.tags }}">
+                <button class="btn btn-xs {{ 'btn-warn' if t.enabled else '' }}"
+                        title="Aktif/nonaktifkan">{{ 'Aktif' if t.enabled else 'Nonaktif' }}</button>
+              </form>
+              <form method="post" class="inline"
+                    action="{{ url_for('pages.target_delete', target_id=t.id) }}"
+                    data-confirm="Hapus target {{ t.url }}?">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="btn btn-xs btn-danger-ghost" title="Hapus">{{ icon('trash', 13) }}</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty mini"><p>Belum ada target. Klik <b>Tambah</b> untuk memasukkan URL.</p></div>
+    {% endif %}
+  </div>
+
+  <div class="side-stack">
+    <div class="panel">
+      <div class="panel-head"><h2>Riwayat Scan Project</h2></div>
+      {% if scans %}
+      <ul class="mini-list">
+        {% for s in scans %}
+        <li onclick="location.href='{{ url_for('pages.scan_detail', scan_id=s.id) }}'" class="click">
+          <div>
+            <b>#{{ s.id }}</b> <span class="tag {{ s.mode }}">{{ s.mode }}</span>
+            <span class="badge {{ s.status }}">{{ s.status }}</span>
+          </div>
+          <span class="hint">{{ (s.finished_at or s.created_at) | localtime }} ·
+            {{ s.completed_targets }} target ·
+            <b class="{{ 'red-text' if s.vulnerable_count else '' }}">{{ s.vulnerable_count }} rentan</b>
+          </span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="empty mini"><p>Belum pernah scan project ini.</p></div>
+      {% endif %}
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>{{ icon('edit', 16) }} Ubah Project</h2></div>
+      <form method="post" action="{{ url_for('pages.project_update', project_id=project.id) }}" class="stack">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label class="field"><span>Nama</span>
+          <input type="text" name="name" value="{{ project.name }}"></label>
+        <label class="field"><span>Deskripsi</span>
+          <input type="text" name="description" value="{{ project.description }}"></label>
+        <label class="field"><span>Warna</span>
+          <input type="color" name="color" value="{{ project.color }}" class="color-input"></label>
+        <button class="btn btn-primary btn-sm">Simpan Perubahan</button>
+      </form>
+      {% if current_user.role == 'admin' %}
+      <form method="post" class="mt"
+            action="{{ url_for('pages.project_delete', project_id=project.id) }}"
+            data-confirm="Hapus project '{{ project.name }}' beserta semua target & riwayat scannya?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="btn btn-sm btn-danger-ghost">{{ icon('trash', 13) }} Hapus Project</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="modal-content" id="addTarget" hidden>
+  <form method="post" action="{{ url_for('pages.target_add', project_id=project.id) }}" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="field"><span>URL — satu per baris *</span>
+      <textarea name="targets" rows="6" required
+        placeholder="https://portal.kampus.ac.id&#10;https://sim.example.ac.id"></textarea></label>
+    <label class="field"><span>Label (opsional)</span>
+      <input type="text" name="label" placeholder="Portal utama"></label>
+    <label class="field"><span>Tag (pisahkan koma)</span>
+      <input type="text" name="tags" placeholder="publik, produksi"></label>
+    <button class="btn btn-primary" type="submit">Tambah Target</button>
+  </form>
+</div>
+{% endblock %}

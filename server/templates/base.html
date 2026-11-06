@@ -1,0 +1,119 @@
+{% from "_icons.html" import icon %}
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ app_name }}{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+  {% block head %}{% endblock %}
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="{{ url_for('pages.dashboard') }}">
+      <span class="brand-mark">{{ icon('shield', 20) }}</span>
+      <span class="brand-text">{{ app_name }}</span>
+    </a>
+
+    <nav class="nav">
+      <div class="nav-label">Menu</div>
+      <a class="nav-item {{ 'active' if request.endpoint == 'pages.dashboard' }}"
+         href="{{ url_for('pages.dashboard') }}">{{ icon('grid') }} Dashboard</a>
+      <a class="nav-item {{ 'active' if request.endpoint and request.endpoint.startswith('pages.project') }}"
+         href="{{ url_for('pages.projects_list') }}">{{ icon('folder') }} Project &amp; Target</a>
+      <a class="nav-item {{ 'active' if request.endpoint and request.endpoint.startswith('pages.scan') }}"
+         href="{{ url_for('pages.scans_list') }}">{{ icon('scan') }} Riwayat Scan</a>
+
+      <div class="nav-label">Otomasi</div>
+      <a class="nav-item {{ 'active' if request.endpoint == 'pages.schedules_list' }}"
+         href="{{ url_for('pages.schedules_list') }}">{{ icon('clock') }} Jadwal Scan
+        {% if not lic.premium %}<span class="chip-pro">PRO</span>{% endif %}</a>
+      {% if current_user and current_user.role == 'admin' %}
+      <a class="nav-item {{ 'active' if request.endpoint == 'pages.users_list' }}"
+         href="{{ url_for('pages.users_list') }}">{{ icon('users') }} Pengguna
+        {% if not lic.premium %}<span class="chip-pro">PRO</span>{% endif %}</a>
+      <a class="nav-item {{ 'active' if request.endpoint == 'pages.settings' }}"
+         href="{{ url_for('pages.settings') }}">{{ icon('settings') }} Pengaturan</a>
+      {% endif %}
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="lic-badge {{ 'pro' if lic.premium else 'free' }}">
+        {{ icon('crown', 14) }}
+        {% if lic.premium %}{{ lic.tier | upper }}{% else %}FREE{% endif %}
+      </div>
+      {% if current_user %}
+      <div class="userbox">
+        <span class="avatar">{{ current_user.username[:1] | upper }}</span>
+        <span class="usermeta">
+          <b>{{ current_user.username }}</b>
+          <i>{{ current_user.role }}</i>
+        </span>
+        <form method="post" action="{{ url_for('pages.logout') }}" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="icon-btn" title="Keluar">{{ icon('logout', 16) }}</button>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn menu-btn" id="menuToggle" title="Menu">{{ icon('menu', 20) }}</button>
+      <div class="topbar-title">
+        <h1>{% block page_title %}Dashboard{% endblock %}</h1>
+        {% block page_sub %}{% endblock %}
+      </div>
+      <div class="topbar-actions">
+        {% block page_actions %}{% endblock %}
+        <a class="btn btn-primary" href="{{ url_for('pages.dashboard') }}#quickscan">
+          {{ icon('play', 14) }} Scan Cepat
+        </a>
+      </div>
+    </header>
+
+    <main class="content">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="flash-stack">
+          {% for category, message in messages %}
+          <div class="flash flash-{{ 'ok' if category == 'ok' else ('error' if category == 'error' else 'info') }}">
+            {{ icon('check' if category == 'ok' else 'alert', 16) }}
+            <span>{{ message }}</span>
+            <button class="flash-close" onclick="this.parentElement.remove()">×</button>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      {% endwith %}
+
+      {% block content %}{% endblock %}
+
+      {% if footer_credit %}
+      <footer class="page-foot">
+        {{ app_name }} — pemindai kerentanan PHP2Shell (CVE-2026-109618 / CVE-2026-109619).
+        Gunakan hanya pada sistem yang Anda miliki atau diizinkan menguji.
+      </footer>
+      {% endif %}
+    </main>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modalBackdrop" hidden>
+  <div class="modal" id="modalBox">
+    <div class="modal-head">
+      <h3 id="modalTitle">Judul</h3>
+      <button class="icon-btn" onclick="closeModal()">×</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>
