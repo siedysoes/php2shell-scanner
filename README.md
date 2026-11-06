@@ -29,7 +29,7 @@ Premium.
 ## Quickstart (web)
 
 ```powershell
-git clone https://github.com/<anda>/php2shell-scanner.git
+git clone https://github.com/siedysoes/php2shell-scanner.git
 cd php2shell-scanner
 pip install -r requirements.txt
 
