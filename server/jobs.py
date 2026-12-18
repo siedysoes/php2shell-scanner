@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
-from . import db, notify
+from . import db
 
 # Impor mesin scanner dari CLI (dipakai bersama)
 try:
@@ -27,8 +27,16 @@ _queue = queue.Queue()
 _started = False
 _lock = threading.Lock()
 
+# Callback (scan_row, summary) yang dipanggil tiap scan selesai.
+# Modul premium mendaftarkan notifikasi di sini; core tanpa modul = kosong.
+_scan_done_hooks = []
+
+
+def on_scan_done(callback):
+    """Daftarkan callback(scan_row, summary) untuk setiap scan selesai."""
+    _scan_done_hooks.append(callback)
+
 WORKER_COUNT = 2
-SCHEDULER_TICK = 20  # detik
 
 
 # ---------------------------------------------------------------------------
@@ -172,10 +180,11 @@ def run_scan(scan_id):
         )
 
         fresh = db.query("SELECT * FROM scans WHERE id=?", (scan_id,), one=True)
-        try:
-            notify.notify_scan(fresh, summary)
-        except Exception as exc:  # notifikasi gagal bukan kegagalan scan
-            db.log_action(None, "notify.error", f"scan#{scan_id}: {exc}")
+        for hook in _scan_done_hooks:
+            try:
+                hook(fresh, summary)
+            except Exception as exc:  # gagal di hook bukan kegagalan scan
+                db.log_action(None, "scan_hook.error", f"scan#{scan_id}: {exc}")
 
         db.log_action(scan.get("triggered_by"), "scan.done",
                       f"scan#{scan_id} selesai: {vulnerable}/{len(urls)} rentan")
@@ -204,83 +213,11 @@ def _worker_loop():
 
 
 # ---------------------------------------------------------------------------
-# Penjadwal scan otomatis (fitur premium)
-# ---------------------------------------------------------------------------
-
-def _parse_daily(hhmm):
-    """Waktu HH:MM (lokal) berikutnya -> datetime UTC aware."""
-    try:
-        hour, minute = (int(x) for x in str(hhmm).split(":"))
-    except (ValueError, AttributeError):
-        return None
-    now_local = datetime.now().astimezone()
-    candidate = now_local.replace(hour=hour, minute=minute, second=0,
-                                  microsecond=0)
-    if candidate <= now_local:
-        candidate += timedelta(days=1)
-    return candidate.astimezone(timezone.utc)
-
-
-def compute_next(schedule):
-    if schedule["interval_minutes"]:
-        return (
-            datetime.now(timezone.utc)
-            + timedelta(minutes=int(schedule["interval_minutes"]))
-        ).isoformat().replace("+00:00", "Z")
-    if schedule["daily_time"]:
-        nxt = _parse_daily(schedule["daily_time"])
-        return nxt.isoformat().replace("+00:00", "Z") if nxt else None
-    return None
-
-
-def _scheduler_loop():
-    while True:
-        try:
-            if _premium():
-                _tick_scheduler()
-        except Exception as exc:
-            db.log_action(None, "scheduler.error", str(exc)[:300])
-        time.sleep(SCHEDULER_TICK)
-
-
-def _premium():
-    from . import license as license_mod
-
-    return license_mod.is_premium()
-
-
-def _tick_scheduler():
-    now_iso = db.utcnow()
-    for row in db.query("SELECT * FROM schedules WHERE enabled=1"):
-        if not row["next_run_at"]:
-            db.execute(
-                "UPDATE schedules SET next_run_at=? WHERE id=?",
-                (compute_next(row), row["id"]),
-            )
-            continue
-        if row["next_run_at"] > now_iso:
-            continue
-        # Waktunya jalankan
-        scan_id = create_scan(
-            project_id=row["project_id"],
-            mode=row["mode"],
-            trigger="schedule",
-            name=f"Jadwal: {row['name']}",
-        )
-        db.execute(
-            "UPDATE schedules SET last_run_at=?, next_run_at=? WHERE id=?",
-            (now_iso, compute_next(row), row["id"]),
-        )
-        db.log_action(None, "schedule.run",
-                      f"jadwal#{row['id']} -> scan#{scan_id}")
-
-
-# ---------------------------------------------------------------------------
 # Lifecycle
 # ---------------------------------------------------------------------------
 
 def start_workers():
-    """Mulai thread worker + scheduler (sekali per proses)."""
+    """Mulai thread worker scan (sekali per proses)."""
     global _started
     with _lock:
         if _started:
@@ -297,8 +234,6 @@ def start_workers():
         for _ in range(WORKER_COUNT):
             threading.Thread(target=_worker_loop, daemon=True,
                              name="scan-worker").start()
-        threading.Thread(target=_scheduler_loop, daemon=True,
-                         name="scan-scheduler").start()
 
 
 def queue_size():

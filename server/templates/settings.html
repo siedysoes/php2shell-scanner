@@ -7,8 +7,10 @@
 {% block content %}
 <div class="tabs">
   <a class="tab {{ 'active' if not request.args.get('tab') }}" href="#umum" data-tab="umum">Umum</a>
+  {% if premium_available %}
   <a class="tab {{ 'active' if request.args.get('tab') == 'api' }}" href="#apikeys" data-tab="api">API Keys</a>
   <a class="tab {{ 'active' if request.args.get('tab') == 'notif' }}" href="#notifications" data-tab="notif">Notifikasi</a>
+  {% endif %}
   <a class="tab {{ 'active' if request.args.get('tab') == 'lisensi' }}" href="#lisensi" data-tab="lisensi">Lisensi</a>
 </div>
 
@@ -56,6 +58,7 @@
   </div>
 </section>
 
+{% if premium_available %}
 <!-- ============ API KEYS ============ -->
 <section class="tab-panel {{ 'active' if request.args.get('tab') == 'api' }}" id="tab-api">
   {% if not premium %}
@@ -97,7 +100,7 @@
             <td class="actions">
               {% if not k.revoked %}
               <form method="post" class="inline"
-                    action="{{ url_for('pages.apikey_revoke', kid=k.id) }}"
+                    action="{{ url_for('premium.apikey_revoke', kid=k.id) }}"
                     data-confirm="Cabut API key '{{ k.name }}'?">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <button class="btn btn-xs btn-danger-ghost">Cabut</button>
@@ -127,7 +130,7 @@ curl -X POST -H "X-API-Key: p2s_…" -H "Content-Type: application/json" \
   </div>
 
   <div class="modal-content" id="newKey" hidden>
-    <form method="post" action="{{ url_for('pages.apikey_create') }}" class="stack">
+    <form method="post" action="{{ url_for('premium.apikey_create') }}" class="stack">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label class="field"><span>Nama key *</span>
         <input type="text" name="name" required placeholder="Integrasi Zabbix"></label>
@@ -161,17 +164,17 @@ curl -X POST -H "X-API-Key: p2s_…" -H "Content-Type: application/json" \
           </div>
           <div class="row tight">
             <form method="post" class="inline"
-                  action="{{ url_for('pages.notification_toggle', nid=n.id) }}">
+                  action="{{ url_for('premium.notification_toggle', nid=n.id) }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <button class="btn btn-xs">{{ 'Nonaktifkan' if n.enabled else 'Aktifkan' }}</button>
             </form>
             <form method="post" class="inline"
-                  action="{{ url_for('pages.notification_test', nid=n.id) }}">
+                  action="{{ url_for('premium.notification_test', nid=n.id) }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <button class="btn btn-xs">Uji Kirim</button>
             </form>
             <form method="post" class="inline"
-                  action="{{ url_for('pages.notification_delete', nid=n.id) }}"
+                  action="{{ url_for('premium.notification_delete', nid=n.id) }}"
                   data-confirm="Hapus kanal notifikasi ini?">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <button class="btn btn-xs btn-danger-ghost">{{ icon('trash', 13) }}</button>
@@ -187,7 +190,7 @@ curl -X POST -H "X-API-Key: p2s_…" -H "Content-Type: application/json" \
 
     <div class="panel">
       <div class="panel-head"><h2>Tambah Kanal</h2></div>
-      <form method="post" action="{{ url_for('pages.notification_create') }}" class="stack">
+      <form method="post" action="{{ url_for('premium.notification_create') }}" class="stack">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <label class="field"><span>Jenis</span>
           <select name="type" id="notifType" onchange="toggleNotifFields()">
@@ -235,6 +238,8 @@ curl -X POST -H "X-API-Key: p2s_…" -H "Content-Type: application/json" \
   </div>
   {% endif %}
 </section>
+
+{% endif %}
 
 <!-- ============ LISENSI ============ -->
 <section class="tab-panel {{ 'active' if request.args.get('tab') == 'lisensi' }}" id="tab-lisensi">

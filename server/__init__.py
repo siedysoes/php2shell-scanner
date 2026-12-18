@@ -49,12 +49,21 @@ def create_app(db_path=None, start_workers=True, testing=False):
         except (ValueError, TypeError):
             return []
 
-    from . import auth, license as license_mod
-    from .api import api
+    from . import auth, features, license as license_mod
     from .pages import pages
 
     app.register_blueprint(pages)
-    app.register_blueprint(api)
+
+    # Modul premium dimuat otomatis bila file-nya ada (dipasok ke pelanggan);
+    # tanpa modul, rute premium diganti halaman upsell oleh server._locked.
+    if features.AVAILABLE:
+        from . import premium as _premium
+
+        _premium.register(app, start_workers=start_workers and not testing)
+    else:
+        from . import _locked
+
+        _locked.register(app)
 
     @app.before_request
     def _before_request():
@@ -78,6 +87,7 @@ def create_app(db_path=None, start_workers=True, testing=False):
             "lic": license_mod.license_status(),
             "footer_credit": db.get_setting("footer_credit", "1") == "1",
             "current_user": auth.current_user(),
+            "premium_available": features.AVAILABLE,
             "verdict_labels": {
                 "VULNERABLE": "RENTAN",
                 "FIXED": "AMAN",

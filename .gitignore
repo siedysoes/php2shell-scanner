@@ -21,3 +21,10 @@ Thumbs.db
 .venv/
 venv/
 env/
+
+# Modul premium — TIDAK dipublikasikan ke repo publik (Jalur B).
+# Hanya dijual ke pelanggan; repo privat terpisah: php2shell-premium
+server/premium/
+
+# Private key lisensi — hanya di mesin penjual (repo privat php2shell-premium)
+license_private.pem

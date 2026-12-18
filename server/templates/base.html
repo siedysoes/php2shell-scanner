@@ -29,11 +29,11 @@
 
       <div class="nav-label">Otomasi</div>
       <a class="nav-item {{ 'active' if request.endpoint == 'pages.schedules_list' }}"
-         href="{{ url_for('pages.schedules_list') }}">{{ icon('clock') }} Jadwal Scan
+         href="{{ url_for('premium.schedules_list') }}">{{ icon('clock') }} Jadwal Scan
         {% if not lic.premium %}<span class="chip-pro">PRO</span>{% endif %}</a>
       {% if current_user and current_user.role == 'admin' %}
       <a class="nav-item {{ 'active' if request.endpoint == 'pages.users_list' }}"
-         href="{{ url_for('pages.users_list') }}">{{ icon('users') }} Pengguna
+         href="{{ url_for('premium.users_list') }}">{{ icon('users') }} Pengguna
         {% if not lic.premium %}<span class="chip-pro">PRO</span>{% endif %}</a>
       <a class="nav-item {{ 'active' if request.endpoint == 'pages.settings' }}"
          href="{{ url_for('pages.settings') }}">{{ icon('settings') }} Pengaturan</a>

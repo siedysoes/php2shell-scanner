@@ -67,19 +67,20 @@ gunicorn/waitress — `run.py` memakai server development bawaan Flask.
 
 ## Aktivasi lisensi Premium
 
-Kunci dibuat oleh penjual/reseller:
+Kunci lisensi dibuat oleh penjual/reseller dengan tool di repo privat
+(`php2shell-premium`), lalu dibagikan ke pelanggan:
 
 ```powershell
 python make_license.py --tier premium --days 365 --note "Klien PT XYZ"
 ```
 
 Bagikan kunci `P2S-PREMIUM-…` ke pelanggan, lalu mereka aktifkan di
-**Pengaturan → Lisensi**. Verifikasi memakai HMAC-SHA256 lokal — tanpa
+**Pengaturan → Lisensi**. Verifikasi memakai **tanda tangan Ed25519**
+(publik key tertanam di `server/license.py`) — murni lokal, tanpa
 panggilan eksternal, tanpa telemetri.
 
-> 🔑 **Sebelum menjual atau mempublikasikan**: ganti `SIGNING_SECRET` di
-> `server/license.py`. Kunci lama yang dibuat dengan secret default akan
-> tidak valid.
+> 🔐 Karena hanya *public key* yang ada di kode ini, pembeli repo publik
+> **tidak bisa** menerbitkan kunci palsu — private key tidak dipublikasikan.
 
 ## REST API (Premium)
 
@@ -169,22 +170,25 @@ python php2shell_scanner.py -u https://192.168.1.10/ -k -H "Cookie: session=abc"
 php2shell-scanner/
 ├── run.py                  # entry point web: python run.py
 ├── php2shell_scanner.py    # mesin scan CLI (juga dipakai server)
-├── make_license.py         # generator kunci lisensi (penjual)
 ├── mock_server.py          # server mock HANYA untuk pengujian internal
-├── requirements.txt        # hanya Flask
+├── requirements.txt        # Flask + cryptography (verifikasi lisensi)
 ├── server/
-│   ├── __init__.py         # factory aplikasi + filter template
+│   ├── __init__.py         # factory aplikasi + pemuat modul premium
 │   ├── db.py               # SQLite (skema, koneksi, audit log)
 │   ├── auth.py             # login, sesi, peran
-│   ├── license.py          # lisensi HMAC (free/premium)
-│   ├── jobs.py             # worker scan + scheduler jadwal
-│   ├── notify.py           # webhook & email
-│   ├── api.py              # REST API v1
-│   ├── pages.py            # rute halaman web
-│   ├── templates/          # 14 template Jinja (tema gelap SaaS)
+│   ├── license.py          # lisensi Ed25519 (free/premium)
+│   ├── features.py         # deteksi keberadaan modul premium
+│   ├── _locked.py          # stub rute bila modul premium absen (→ upsell)
+│   ├── jobs.py             # worker scan + hook on_scan_done
+│   ├── pages.py            # rute halaman web (inti)
+│   ├── templates/          # template inti (tema gelap SaaS)
 │   └── static/             # CSS + JS vanilla
 ├── targets.txt / demo_targets.txt   # contoh daftar target
 └── instance/php2shell.db   # database (dibuat otomatis, di-gitignore)
+
+# Modul premium (TIDAK ikut repo ini — repo privat php2shell-premium):
+# server/premium/  → jadwal scan, REST API + API key, notifikasi,
+#                    multi-user & role, template schedules/users
 ```
 
 ## Batasan (penting)

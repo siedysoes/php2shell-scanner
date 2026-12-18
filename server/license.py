@@ -1,24 +1,31 @@
-"""Lisensi Open Core (trust-based signing).
+"""Lisensi Open Core (Ed25519 signing — tanda tangan asimetris).
 
 Free tier : dashboard, project/target, scan manual, ekspor, CLI, 1 admin.
 Premium   : jadwal scan, REST API + API key, notifikasi, multi-user,
             white-label (sembunyikan kredit footer).
 
-Kunci ditandatangani HMAC-SHA256. Ini gerbang fitur (bukan DRM keras):
-wajar untuk model open-core, namun bukan pengaman tanpa bobol —
-hapus modul premium dari repo publik bila ingin proteksi lebih kuat.
+Hanya PUBLIC KEY yang ada di kode ini — aman dipublikasikan ke repo publik.
+PRIVATE KEY hanya ada di mesin penjual (`make_license.py`, repo privat
+`php2shell-premium`), sehingga pembeli repo publik TIDAK bisa menerbitkan
+kunci lisensi palsu.
+
+Format kunci: P2S-<TIER>-<body-b64url>.<sig-ed25519-b64url>
 """
 import base64
-import hashlib
-import hmac
 import json
 import time
 
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+    Ed25519PublicKey,
+)
+
 from . import db
 
-# Secret untuk penandatanganan kunci lisensi.
-# Ganti nilai ini SEBELUM menjual (atau sebelum repo dipublikasikan).
-SIGNING_SECRET = b"84bb5d492b38ec56c902fef0b7dc11c95658d41686d8d546919dbf810c4c2bda"
+# Public key (raw 32 byte, base64url tanpa padding). Ganti bila membuat
+# pasangan kunci baru — private-nya disimpan di instance/license_private.pem
+# (tidak ikut repo) dan disalin ke repo privat php2shell-premium.
+LICENSE_PUBLIC_KEY = "7GIA1WiR2bNfnfDymQfdz4tyvQ3xW7fWKGAvosn6phY"
 
 KEY_PREFIX = "P2S"
 PREMIUM_TIERS = ("premium", "enterprise")
@@ -33,17 +40,8 @@ def _b64url_decode(text: str) -> bytes:
     return base64.urlsafe_b64decode(text + padding)
 
 
-def make_license_key(tier="premium", expires_unix=0, note=""):
-    """Buat kunci lisensi. Dipakai oleh make_license.py (penjual)."""
-    payload = {
-        "t": tier,
-        "e": int(expires_unix or 0),
-        "n": note[:64],
-        "i": hashlib.sha256(str(time.time()).encode()).hexdigest()[:10],
-    }
-    body = _b64url(json.dumps(payload, separators=(",", ":")).encode())
-    sig = _b64url(hmac.new(SIGNING_SECRET, body.encode(), hashlib.sha256).digest())
-    return f"{KEY_PREFIX}-{tier.upper()}-{body}.{sig}"
+def _public_key() -> Ed25519PublicKey:
+    return Ed25519PublicKey.from_public_bytes(_b64url_decode(LICENSE_PUBLIC_KEY))
 
 
 def verify_license_key(key):
@@ -55,17 +53,16 @@ def verify_license_key(key):
     if len(parts) != 2:
         return None
     head, sig = parts
-    # format: P2S-<TIER>-<body>.<sig> — HMAC hanya menutupi <body>
+    # format: P2S-<TIER>-<body>.<sig> — tanda tangan hanya menutupi <body>
     if not head.startswith(KEY_PREFIX + "-"):
         return None
     rest = head[len(KEY_PREFIX) + 1:]
     tier_in_key, sep, body = rest.partition("-")
     if not sep or not body:
         return None
-    expected = _b64url(
-        hmac.new(SIGNING_SECRET, body.encode(), hashlib.sha256).digest()
-    )
-    if not hmac.compare_digest(expected, sig):
+    try:
+        _public_key().verify(_b64url_decode(sig), body.encode("ascii"))
+    except (InvalidSignature, ValueError, TypeError):
         return None
     try:
         payload = json.loads(_b64url_decode(body))
